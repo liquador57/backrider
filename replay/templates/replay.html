@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Backrider</title>
+<script src="https://cdn.jsdelivr.net/npm/lightweight-charts@{{ lwc }}/dist/lightweight-charts.standalone.production.js"></script>
+<style>
+:root{--bg:#050608;--p1:#0b0d10;--p2:#101318;--line:#1d2129;--gold:#d4a017;--green:#2ecc71;--red:#e74c3c;--txt:#d7dbe0;--dim:#7d8590;
+  --mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+*{box-sizing:border-box;border-radius:0!important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--txt);font:13px/1.4 system-ui,Segoe UI,sans-serif}
+button,select,input{font:inherit;color:var(--txt);background:var(--p2);border:1px solid var(--line);padding:4px 8px}
+button{cursor:pointer}button:hover{border-color:var(--gold)}button.on{background:var(--gold);color:#000;border-color:var(--gold)}
+button:disabled{opacity:.4;cursor:default}
+.lbl{font:11px var(--mono);text-transform:uppercase;letter-spacing:.08em;color:var(--dim)}
+#app{display:grid;grid-template-rows:auto 1fr;height:100vh}
+header{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:6px 8px;background:var(--p1);border-bottom:1px solid var(--line)}
+header .brand{font:700 13px var(--mono);color:var(--gold);letter-spacing:.15em;margin-right:6px}
+header .grp{display:flex;gap:2px;align-items:center}
+header .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+#clock{font:600 13px var(--mono);color:var(--gold);min-width:150px;text-align:center}
+#acct{margin-left:auto;font:12px var(--mono)}
+header label.lbl{display:inline-flex;gap:3px;align-items:center;margin:0 4px}
+main{display:grid;grid-template-columns:40px 1fr 300px;min-height:0}
+#tools{background:var(--p1);border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:4px 3px;overflow:auto}
+#tools button{width:32px;height:30px;padding:0;font:12px var(--mono)}
+#chartwrap{position:relative;min-width:0;min-height:0}
+#chart{position:absolute;inset:0}
+#side{background:var(--p1);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+#tabs{display:flex;overflow-x:auto}#tabs button{flex:1;border-width:0 0 1px 0;font:10px var(--mono);letter-spacing:.04em;padding:6px 4px;white-space:nowrap}
+#panel{flex:1;overflow:auto;padding:8px}
+.pill{display:inline-flex;align-items:center;gap:5px;font:11px var(--mono);text-transform:uppercase}
+.pill::before{content:"";width:7px;height:7px;background:currentColor}
+dialog{background:var(--p1);color:var(--txt);border:1px solid var(--gold);padding:16px;min-width:300px}
+dialog::backdrop{background:#000a}
+dialog label{display:block;margin:8px 0 2px}
+dialog input:not([type=checkbox]):not([type=color]):not([type=range]),dialog select{width:100%}
+dialog{max-height:90vh;overflow:auto}
+input[type=color]{padding:0;height:22px;width:40px}
+#toast{position:fixed;right:12px;bottom:12px;display:flex;flex-direction:column;gap:6px;z-index:20}
+#toast div{background:var(--p2);border-left:3px solid var(--gold);padding:6px 10px;font:12px var(--mono)}
+@media (max-width:820px){main{grid-template-columns:1fr;grid-template-rows:auto minmax(320px,60vh) auto}
+  #tools{flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid var(--line);order:-1}
+  #chartwrap{min-height:320px}#side{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+  <span class="brand">BACKRIDER</span>
+  <select id="sessionSel" title="Session"></select>
+  <button id="newBtn" title="New session">+ NEW</button>
+  <span class="sep"></span>
+  <span class="grp" id="tfs"></span>
+  <span class="sep"></span>
+  <span class="grp">
+    <button id="stepBtn" title="Step (→)">STEP ▶</button>
+    <button id="playBtn" title="Play/Pause (Space)">PLAY</button>
+    <select id="speedSel" title="Steps per second"><option>1</option><option>2</option><option selected>5</option><option>10</option><option>20</option></select>
+    <select id="unitSel" title="Step unit"><option value="tf">BAR</option><option value="M1">M1</option></select>
+    <label class="lbl" title="Pause playback on fills, partials and closes"><input type="checkbox" id="pauseEv" checked> ⏸ON TRADE</label>
+    <button id="jumpBtn" title="Jump to date (only when flat)">⤳ DATE</button>
+  </span>
+  <span id="clock">—</span>
+  <span id="acct" class="lbl"></span>
+</header>
+<main>
+  <nav id="tools"></nav>
+  <div id="chartwrap"><div id="chart"></div></div>
+  <aside id="side">
+    <div id="tabs">
+      <button data-tab="ticket" class="on">TICKET</button><button data-tab="positions">POSITIONS</button>
+      <button data-tab="history">HISTORY</button><button data-tab="stats">STATS</button>
+    </div>
+    <div id="panel"></div>
+  </aside>
+</main>
+</div>
+
+<dialog id="newDlg">
+  <form method="dialog" id="newForm">
+    <div class="lbl" style="color:var(--gold)">NEW REPLAY SESSION</div>
+    <label class="lbl" for="nName">Name</label><input id="nName" value="Practice">
+    <label class="lbl" for="nStart">Start (broker time)</label><input id="nStart" type="datetime-local">
+    <label><input type="checkbox" id="nRandom" style="width:auto"> <span class="lbl">Random date</span></label>
+    <label class="lbl" for="nBal">Balance $</label><input id="nBal" type="number" value="10000" min="1">
+    <label class="lbl" for="nRisk">Risk % per trade</label><input id="nRisk" type="number" value="1" step="0.1" min="0.1" max="100">
+    <div style="display:flex;gap:6px;margin-top:12px"><button value="ok" class="on">START</button><button value="cancel" formnovalidate>CANCEL</button></div>
+  </form>
+</dialog>
+<div id="toast"></div>
+<script type="module" src="{{ url_for('static', filename='js/main.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/drawui.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/props.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/ticket.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/indui.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/journal.js') }}"></script>
+<script type="module" src="{{ url_for('static', filename='js/live.js') }}"></script>
+</body>
+</html>
